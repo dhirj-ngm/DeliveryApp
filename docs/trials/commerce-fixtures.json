@@ -1,0 +1,16 @@
+{
+  "fixture": "club-commerce-v1",
+  "currency": "eur",
+  "country": "dk",
+  "deliveryFee": 3,
+  "taxForTrial": 0,
+  "products": [
+    {"sku": "TRIAL-MILK-1L", "department": "groceries", "title": "Milk 1 L", "unitPrice": 4, "openingStock": 5},
+    {"sku": "TRIAL-OATMILK-1L", "department": "groceries", "title": "Oat milk 1 L", "unitPrice": 3, "openingStock": 5},
+    {"sku": "TRIAL-SANDWICH", "department": "kitchen", "title": "Grilled vegetable sandwich", "unitPrice": 8, "openingStock": 6}
+  ],
+  "cases": [
+    {"id": "mixed-checkout", "items": {"TRIAL-MILK-1L": 1, "TRIAL-SANDWICH": 1}, "expectedOrderTotal": 15},
+    {"id": "replacement-after-checkout", "items": {"TRIAL-MILK-1L": 1, "TRIAL-SANDWICH": 1}, "replace": {"from": "TRIAL-MILK-1L", "to": "TRIAL-OATMILK-1L"}, "expectedOriginalTotal": 15, "expectedRevisedTotal": 14, "expectedPrepaidRefund": 1, "expectedCashDue": 14}
+  ]
+}
