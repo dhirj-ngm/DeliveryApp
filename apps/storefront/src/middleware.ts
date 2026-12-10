@@ -15,7 +15,7 @@ async function getRegionMap(cacheId: string) {
 
   if (!BACKEND_URL) {
     throw new Error(
-      "Middleware.ts: Error fetching regions. Did you set up regions in your Medusa Admin and define a NEXT_PUBLIC_MEDUSA_BACKEND_URL environment variable."
+      "Middleware.ts: Error fetching regions. Did you set up regions in your Medusa Admin and define a NEXT_PUBLIC_MEDUSA_BACKEND_URL environment variable.",
     )
   }
 
@@ -67,7 +67,7 @@ async function getRegionMap(cacheId: string) {
  */
 async function getCountryCode(
   request: NextRequest,
-  regionMap: Map<string, HttpTypes.StoreRegion | number>
+  regionMap: Map<string, HttpTypes.StoreRegion | number>,
 ) {
   let countryCode
 
@@ -102,6 +102,51 @@ export async function middleware(request: NextRequest) {
   const country = countryCode || DEFAULT_REGION
   const firstPathSegment = request.nextUrl.pathname.split("/")[1]?.toLowerCase()
   const urlHasCountry = firstPathSegment === country.toLowerCase()
+
+  const section = request.nextUrl.pathname.split("/")[2]
+  if (
+    urlHasCountry &&
+    [
+      "store",
+      "search",
+      "products",
+      "categories",
+      "collections",
+      "cart",
+      "checkout",
+    ].includes(section)
+  ) {
+    const token = request.cookies.get("_medusa_jwt")?.value
+    const account = new URL(`/${country}/account`, request.url)
+    if (!token) {
+      return NextResponse.redirect(account, 303)
+    }
+
+    try {
+      const response = await fetch(`${BACKEND_URL}/store/club-membership`, {
+        cache: "no-store",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "x-publishable-api-key": PUBLISHABLE_API_KEY!,
+        },
+      })
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        (response.ok && !(await response.json()).can_shop)
+      ) {
+        account.searchParams.set("membership", "required")
+        return NextResponse.redirect(account, 303)
+      }
+
+      if (!response.ok) throw new Error("Membership service unavailable")
+    } catch {
+      return new NextResponse("The club store is temporarily unavailable.", {
+        status: 503,
+        headers: { "Cache-Control": "private, no-store" },
+      })
+    }
+  }
 
   // Serve the default region at "/" instead of redirecting, so agents and
   // crawlers get the storefront content directly from the root URL.

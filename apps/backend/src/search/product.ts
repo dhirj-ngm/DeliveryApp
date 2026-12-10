@@ -17,6 +17,7 @@ const PRODUCT_GRAPH_FIELDS = [
   "handle",
   "thumbnail",
   "status",
+  "metadata",
   "created_at",
   "sales_channels.id",
   "categories.name",
@@ -32,6 +33,7 @@ type ProductRow = {
   handle?: string | null;
   thumbnail?: string | null;
   status?: string | null;
+  metadata?: Record<string, unknown> | null;
   created_at?: string | Date | null;
   deleted_at?: string | Date | null;
   sales_channels?: ({ id?: string | null } | null)[] | null;
@@ -51,6 +53,7 @@ const productFields = search.define({
   // Returned on hits only: never filtered, sorted or faceted on.
   thumbnail: search.keyword().retrievable(),
   created_at: search.date().sortable().retrievable(),
+  department: search.keyword().filterable().facetable().retrievable(),
   category: search.keyword().array().filterable().facetable().retrievable(),
   labels: search.keyword().array().filterable().facetable().retrievable(),
   option_values: search
@@ -90,6 +93,8 @@ function toDocument(
     handle: product.handle ?? null,
     thumbnail: product.thumbnail ?? null,
     created_at: product.created_at ?? null,
+    department: product.metadata?.department === "groceries" || product.metadata?.department === "kitchen"
+      ? product.metadata.department : null,
     category,
     labels,
     option_values: toOptionValues(product.options),

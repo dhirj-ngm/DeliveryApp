@@ -26,10 +26,13 @@ export const paymentInfoMap: Record<
     icon: <PayPal />,
   },
   pp_system_default: {
-    title: "Manual Payment",
+    title: "Simulated online payment",
     icon: <CreditCard />,
   },
-  // Add more payment providers here
+  "pp_club-cash_default": {
+    title: "Cash on delivery",
+    icon: <CreditCard />,
+  },
 }
 
 /*
@@ -100,7 +103,9 @@ export const isPaypal = (providerId?: string) => {
   return providerId?.startsWith("pp_paypal")
 }
 export const isManual = (providerId?: string) => {
-  return providerId?.startsWith("pp_system_default")
+  return (
+    providerId === "pp_system_default" || providerId === "pp_club-cash_default"
+  )
 }
 
 // Add currencies that don't need to be divided by 100

@@ -3,8 +3,6 @@ import {
   type MedusaSdkLike,
 } from "@medusajs/instantsearch-adapter"
 
-import { sdk } from "@lib/config"
-
 export const PRODUCT_INDEX_NAME = "product"
 
 /**
@@ -14,10 +12,7 @@ export const PRODUCT_INDEX_NAME = "product"
 export const SEARCH_PRICE_CURRENCIES = ["eur", "usd"]
 
 export type PriceField =
-  | "min_price"
-  | "max_price"
-  | "original_price"
-  | "on_sale"
+  "min_price" | "max_price" | "original_price" | "on_sale"
 
 /**
  * The indexed currency to read prices in for a region. A region whose currency
@@ -40,8 +35,20 @@ export const priceAttribute = (field: PriceField, currencyCode: string) =>
  * show every product before anything is refined.
  */
 export const { searchClient } = createInstantSearchAdapter({
-  sdk: sdk as unknown as MedusaSdkLike,
-  path: "/store/search",
+  sdk: {
+    client: {
+      async fetch(path, init) {
+        const response = await fetch(path, {
+          method: init?.method ?? "POST",
+          headers: { ...init?.headers, "Content-Type": "application/json" },
+          body: JSON.stringify(init?.body),
+        })
+        if (!response.ok) throw new Error("Club catalog search is unavailable.")
+        return response.json()
+      },
+    },
+  } satisfies MedusaSdkLike,
+  path: "/api/catalog-search",
   additionalSearchParameters: {
     search_options: {
       match_strategy: "last",

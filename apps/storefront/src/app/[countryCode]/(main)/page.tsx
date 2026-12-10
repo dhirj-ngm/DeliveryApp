@@ -1,99 +1,43 @@
-import { Metadata } from "next"
+import type { Metadata } from "next"
+import Link from "next/link"
 
-import FeaturedProducts from "@modules/home/components/featured-products"
-import Hero from "@modules/home/components/hero"
-import { listCollections } from "@lib/data/collections"
-import { getRegion, listRegions } from "@lib/data/regions"
-import { toJsonLd } from "@lib/util/product-structured-data"
-import { getSiteOrigin, listCountryCodes, STORE_NAME } from "@lib/util/site"
-import { buildRegionsReturnPolicies } from "@lib/util/store-policies"
-
-export const dynamic = "force-static"
-export const revalidate = 60
-
-export async function generateMetadata(props: {
-  params: Promise<{ countryCode: string }>
-}): Promise<Metadata> {
-  const { countryCode } = await props.params
-  const [origin, regions] = await Promise.all([getSiteOrigin(), listRegions()])
-
-  return {
-    title: "Medusa Next.js Starter Template",
-    description:
-      "A performant frontend ecommerce starter template with Next.js 16 and Medusa.",
-    alternates: {
-      canonical: `${origin}/${countryCode}`,
-      languages: {
-        ...Object.fromEntries(
-          listCountryCodes(regions).map((code) => [
-            `en-${code.toUpperCase()}`,
-            `${origin}/${code}`,
-          ])
-        ),
-        "x-default": origin,
-      },
-    },
-  }
+export const metadata: Metadata = {
+  title: "Club Hypermarket",
+  description: "Groceries and freshly prepared food for club members.",
 }
 
-export default async function Home(props: {
+export default async function Home({
+  params,
+}: {
   params: Promise<{ countryCode: string }>
 }) {
-  const params = await props.params
-
-  const { countryCode } = params
-
-  const region = await getRegion(countryCode)
-
-  const { collections } = await listCollections({
-    fields: "id, handle, title",
-  })
-
-  if (!collections || !region) {
-    return null
-  }
-
-  const [origin, regions] = await Promise.all([getSiteOrigin(), listRegions()])
-  const homeUrl = `${origin}/${countryCode}`
-  const returnPolicies = buildRegionsReturnPolicies(regions)
-  const structuredData = [
-    {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      name: STORE_NAME,
-      url: origin,
-      ...(returnPolicies.length
-        ? { hasMerchantReturnPolicy: returnPolicies }
-        : {}),
-    },
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      name: STORE_NAME,
-      url: homeUrl,
-      potentialAction: {
-        "@type": "SearchAction",
-        target: {
-          "@type": "EntryPoint",
-          urlTemplate: `${homeUrl}/search?q={search_term_string}`,
-        },
-        "query-input": "required name=search_term_string",
-      },
-    },
-  ]
+  const { countryCode } = await params
 
   return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: toJsonLd(structuredData) }}
-      />
-      <Hero />
-      <div className="py-12">
-        <ul className="flex flex-col gap-x-6">
-          <FeaturedProducts collections={collections} region={region} />
-        </ul>
+    <main className="content-container py-20">
+      <div className="max-w-2xl">
+        <h1 className="text-5xl font-semibold tracking-tight">
+          Club Hypermarket
+        </h1>
+        <p className="mt-5 text-xl text-ui-fg-subtle">
+          Order groceries and freshly prepared food for delivery to your
+          address.
+        </p>
+        <div className="mt-8 flex flex-wrap gap-4">
+          <Link
+            className="rounded-md bg-ui-bg-interactive px-5 py-3 text-white"
+            href={`/${countryCode}/store`}
+          >
+            Shop the store
+          </Link>
+          <Link
+            className="rounded-md border border-ui-border-base px-5 py-3"
+            href={`/${countryCode}/account`}
+          >
+            Member account
+          </Link>
+        </div>
       </div>
-    </>
+    </main>
   )
 }

@@ -1,11 +1,11 @@
 import { sdk } from "@lib/config"
 import { HttpTypes } from "@medusajs/types"
-import { getCacheOptions } from "./cookies"
+import { getAuthHeaders } from "./cookies"
 
 export const listCategories = async (query?: Record<string, unknown>) => {
-  const next = {
-    ...(await getCacheOptions("categories")),
-  }
+  const headers = await getAuthHeaders()
+
+  if (!headers.authorization) return []
 
   const limit = query?.limit || 100
 
@@ -19,19 +19,21 @@ export const listCategories = async (query?: Record<string, unknown>) => {
           limit,
           ...query,
         },
-        next,
-        cache: "force-cache",
-      }
+        headers,
+        cache: "no-store",
+      },
     )
     .then(({ product_categories }) => product_categories)
+    .catch((error) => {
+      if (error.status === 401 || error.status === 403) return []
+      throw error
+    })
 }
 
 export const getCategoryByHandle = async (categoryHandle: string[]) => {
   const handle = `${categoryHandle.join("/")}`
 
-  const next = {
-    ...(await getCacheOptions("categories")),
-  }
+  const headers = await getAuthHeaders()
 
   return sdk.client
     .fetch<HttpTypes.StoreProductCategoryListResponse>(
@@ -41,9 +43,9 @@ export const getCategoryByHandle = async (categoryHandle: string[]) => {
           fields: "*category_children, *products",
           handle,
         },
-        next,
-        cache: "force-cache",
-      }
+        headers,
+        cache: "no-store",
+      },
     )
     .then(({ product_categories }) => product_categories[0])
 }

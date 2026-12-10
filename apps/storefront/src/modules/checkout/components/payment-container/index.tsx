@@ -4,7 +4,7 @@ import React, { useContext } from "react"
 
 import Radio from "@modules/common/components/radio"
 
-import { getPaymentInfo, isManual } from "@lib/constants"
+import { getPaymentInfo } from "@lib/constants"
 import { getPaymentErrorMessage } from "@lib/util/payment-error"
 import SkeletonCardDetails from "@modules/skeletons/components/skeleton-card-details"
 import { PaymentElement } from "@stripe/react-stripe-js"
@@ -37,7 +37,7 @@ const PaymentContainer: React.FC<PaymentContainerProps> = ({
         {
           "border-ui-border-interactive":
             selectedPaymentOptionId === paymentProviderId,
-        }
+        },
       )}
     >
       <div className="flex items-center justify-between ">
@@ -46,7 +46,7 @@ const PaymentContainer: React.FC<PaymentContainerProps> = ({
           <Text className="text-base-regular">
             {paymentInfo?.title || paymentProviderId}
           </Text>
-          {isManual(paymentProviderId) && isDevelopment && (
+          {paymentProviderId === "pp_system_default" && isDevelopment && (
             <PaymentTest className="hidden small:block" />
           )}
         </div>
@@ -54,7 +54,7 @@ const PaymentContainer: React.FC<PaymentContainerProps> = ({
           {paymentInfo?.icon}
         </span>
       </div>
-      {isManual(paymentProviderId) && isDevelopment && (
+      {paymentProviderId === "pp_system_default" && isDevelopment && (
         <PaymentTest className="small:hidden text-[10px]" />
       )}
       {children}
@@ -102,7 +102,7 @@ export const StripePaymentContainer = ({
                 setPaymentComplete(false)
                 setError(
                   getPaymentErrorMessage(e.error) ??
-                    "Could not load the payment methods."
+                    "Could not load the payment methods.",
                 )
               }}
             />

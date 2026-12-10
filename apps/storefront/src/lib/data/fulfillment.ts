@@ -24,9 +24,16 @@ export const listCartShippingMethods = async (cartId: string) => {
         headers,
         next,
         cache: "force-cache",
-      }
+      },
     )
-    .then(({ shipping_options }) => shipping_options)
+    .then(({ shipping_options }) =>
+      shipping_options.filter((option) => {
+        const fulfillment = option as typeof option & {
+          service_zone?: { fulfillment_set?: { type?: string } }
+        }
+        return fulfillment.service_zone?.fulfillment_set?.type !== "pickup"
+      }),
+    )
     .catch(() => {
       return null
     })
@@ -35,7 +42,7 @@ export const listCartShippingMethods = async (cartId: string) => {
 export const calculatePriceForShippingOption = async (
   optionId: string,
   cartId: string,
-  data?: Record<string, unknown>
+  data?: Record<string, unknown>,
 ) => {
   const headers = {
     ...(await getAuthHeaders()),
@@ -59,7 +66,7 @@ export const calculatePriceForShippingOption = async (
         body,
         headers,
         next,
-      }
+      },
     )
     .then(({ shipping_option }) => shipping_option)
     .catch((_e) => {
