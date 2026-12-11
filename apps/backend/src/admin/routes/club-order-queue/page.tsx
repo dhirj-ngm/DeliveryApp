@@ -1,10 +1,27 @@
+import type { DeliveryStatus } from "../../../lib/club-dispatch"
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
 import { useEffect, useState } from "react"
-import type { summarizeQueueOrder } from "../../../lib/club-order-queue"
+import {
+  packingFingerprint,
+  type summarizeQueueOrder,
+} from "../../../lib/club-order-queue"
 
-type QueueOrder = ReturnType<typeof summarizeQueueOrder>
+type QueueOrder = ReturnType<typeof summarizeQueueOrder> & {
+  packed?: boolean
+  delivery_status?: DeliveryStatus
+}
 const labels = { groceries: "Groceries", kitchen: "Kitchen" }
+const deliveryLabels: Record<DeliveryStatus, string> = {
+  awaiting_rider: "Packed · Awaiting rider",
+  offered: "Packed · Offer sent",
+  accepted: "Packed · Rider assigned",
+  picked_up: "Out for delivery",
+  unreachable: "Customer unreachable",
+  returning: "Returning to the club",
+  returned: "Returned to the club",
+  delivered: "Delivered",
+}
 const pageSize = 20
 type QueueView = "groceries" | "kitchen" | "packing"
 const allViews: QueueView[] = ["groceries", "kitchen", "packing"]
@@ -91,6 +108,38 @@ const ClubOrderQueue = () => {
     }
   }
 
+  async function confirmPacking(order: QueueOrder) {
+    setBusy(true)
+    setError("")
+    try {
+      const response = await fetch(
+        `/admin/club-order-queue/${encodeURIComponent(order.id)}/pack`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ fingerprint: packingFingerprint(order) }),
+        },
+      )
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.message ?? "Could not confirm packing.")
+      }
+      setOrders((current) =>
+        current.map((entry) =>
+          entry.id === order.id
+            ? { ...entry, packed: true, delivery_status: "awaiting_rider" }
+            : entry,
+        ),
+      )
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not confirm packing.",
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const visible = orders.filter(
     (order) =>
       view === "packing" ||
@@ -151,9 +200,11 @@ const ClubOrderQueue = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Heading level="h2">Order #{order.display_id}</Heading>
             <Badge color={order.ready_for_packing ? "green" : "grey"}>
-              {order.ready_for_packing
-                ? "Ready for packing"
-                : "Preparation pending"}
+              {order.packed
+                ? deliveryLabels[order.delivery_status ?? "awaiting_rider"]
+                : order.ready_for_packing
+                  ? "Ready for packing"
+                  : "Preparation pending"}
             </Badge>
           </div>
           {order.groups
@@ -192,6 +243,17 @@ const ClubOrderQueue = () => {
                 )}
               </section>
             ))}
+          {view === "packing" && order.ready_for_packing && !order.packed && (
+            <div>
+              <Button
+                size="small"
+                disabled={busy}
+                onClick={() => void confirmPacking(order)}
+              >
+                Confirm packed
+              </Button>
+            </div>
+          )}
           {order.unassigned.length > 0 && (
             <Text className="text-ui-fg-error">
               Assign a department to{" "}

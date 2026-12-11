@@ -1,4 +1,4 @@
-import { summarizeQueueOrder } from "../club-order-queue"
+import { packingFingerprint, summarizeQueueOrder } from "../club-order-queue"
 
 const products = new Map([
   ["milk", { id: "milk", metadata: { department: "groceries" } }],
@@ -69,4 +69,27 @@ test("unclassified lines block packing", () => {
 
   expect(summary.unassigned.map(({ title }) => title)).toEqual(["Extra"])
   expect(summary.ready_for_packing).toBe(false)
+})
+
+test("packing fingerprint changes when an order changes", () => {
+  const original = summarizeQueueOrder(order, products)
+  const changed = summarizeQueueOrder(
+    {
+      ...order,
+      items: [{ ...order.items[0], quantity: 2 }, order.items[1]],
+    },
+    products,
+  )
+  expect(packingFingerprint(changed)).not.toBe(packingFingerprint(original))
+  expect(
+    packingFingerprint(
+      summarizeQueueOrder(
+        {
+          ...order,
+          items: [...order.items].reverse(),
+        },
+        products,
+      ),
+    ),
+  ).toBe(packingFingerprint(original))
 })

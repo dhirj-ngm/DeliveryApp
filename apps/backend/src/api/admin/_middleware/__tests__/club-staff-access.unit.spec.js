@@ -9,6 +9,8 @@ describe("club staff access", () => {
       user_membership: "membership",
       user_inventory: "inventory",
       user_packing: "packing",
+      user_rider: "rider",
+      user_dispatch: "dispatch",
     })
     jest.isolateModules(() => {
       requireClubStaffAccess =
@@ -41,7 +43,15 @@ describe("club staff access", () => {
     ],
     ["user_inventory", "DELETE", "/admin/stock-locations/stock", false],
     ["user_packing", "POST", "/admin/club-order-queue/order", false],
+    ["user_packing", "POST", "/admin/club-order-queue/order/pack", true],
+    ["user_kitchen", "POST", "/admin/club-order-queue/order/pack", false],
     ["user_unknown", "GET", "/admin/club-order-queue", false],
+    ["user_rider", "GET", "/admin/club-delivery", true],
+    ["user_rider", "POST", "/admin/club-delivery", true],
+    ["user_rider", "GET", "/admin/orders", false],
+    ["user_rider", "POST", "/admin/club-memberships", false],
+    ["user_dispatch", "GET", "/admin/club-delivery", true],
+    ["user_packing", "POST", "/admin/club-delivery", false],
   ])("checks %s %s %s", async (actorId, method, originalUrl, allowed) => {
     const req = { auth_context: { actor_id: actorId }, method, originalUrl }
     const res = { status: jest.fn().mockReturnValue({ json: jest.fn() }) }

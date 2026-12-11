@@ -5,8 +5,8 @@
 | 0. Starter | Medusa backend, Next.js storefront, seeded PostgreSQL | Backend health and storefront respond | Smoke tests previously reported passing |
 | 1. Commerce trial | Mixed cart and grocery replacement using the synthetic fixture | One order, correct totals and reservations, correct payment adjustment | Passed for mixed checkout and simulated prepaid replacement. Cash on delivery unverified |
 | 2. Member and store | Membership Desk, storefront, Inventory Desk, kitchen and grocery queues | Approved member orders. Staff complete the two queues independently. Packing waits for both | Verified. Membership, inventory, storefront checkout, department queues, and scoped staff checks passed. |
-| 3. Rider and dispatch | Delivery offers, ETA, handoff, cash collection, delivery and return | A decline reoffers the job. The eight-hour limit survives relogin. A delayed order stays open | Pending |
-| 4. Playable order | Isolated test session and simulation worker with a profile for each role | Play as member, rider, or operator. Other roles advance the same order through authenticated actions | Pending |
+| 3. Rider and dispatch | Delivery offers, ETA, handoff, cash collection, delivery and return | A decline reoffers the job. The eight-hour limit survives relogin. A delayed order stays open | Passed the live synthetic release check on disposable PostgreSQL and Chromium. |
+| 4. Playable order | Isolated test session and simulation worker with a profile for each role | Play as member, rider, or operator. Other roles advance the same order through authenticated actions | Passed the concurrent prepaid Member and cash Rider live checks, including off-group isolation. |
 | 5. Agent and traffic | Local Qwen for scenario decisions and explanations, plus a traffic adapter | Replay a disruption, verify which role acted, and verify model timeout and traffic fallback behavior | Pending |
 | 6. Test deployment | Private test URL, synthetic accounts, repeatable scenarios and logs | A tester completes each role walkthrough from a phone | Pending |
 
@@ -196,3 +196,115 @@ Reused the synthetic cash-on-delivery order `order_01M9G6Z6J5EZ6SWSK1XNSHPYJK` o
 | Packing | `GET /admin/club-order-queue` returned HTTP 200. Only **Packing overview** was available. It showed Kitchen as ready and the overall order as **Preparation pending** while Groceries remained pending. |
 
 Other Admin shell requests still returned HTTP 403, including `GET /admin/layouts/configurations`, `GET /admin/layouts/topbar/configuration`, and `GET /admin/notifications`. Chromium reported no desk errors or error-boundary failures. The scoped release checks passed.
+
+## Chunk 3 delivery and rider plan
+
+| Step | Deliverable | Acceptance check |
+| --- | --- | --- |
+| 3.1 Packing handoff | Confirm packed from the Packing overview and persist one delivery job per order | An incomplete or stale order is rejected. A ready order becomes Awaiting rider. A retry preserves the job ID. |
+| 3.2 Rider trip | Rider sign-in, offer and acceptance, pickup, collection, delivered | A synthetic rider accepts an offer, picks up the bags, confirms collection for cash, and completes delivery. |
+| 3.3 Dispatch | One offer at a time, decline and timeout, standby capacity, eight cumulative login hours, ETA updates | Simulated traffic or a declined offer changes the assignment. The one-hour target can slip without automatically canceling the order. |
+| 3.4 Exceptions | Unreachable member reporting, desk instructions, return handoff, member order timeline | A rider can report a disruption and return the bags without canceling. Staff can trace the order decision. |
+
+### Packing handoff verification
+
+The Packing view now shows **Confirm packed** once all applicable departments are ready. Only packing staff and managers can confirm it. The delivery job records the order ID, the confirmed item fingerprint, the staff user, and the packing time. A unique order constraint and per-order lock prevent duplicate jobs. If an order changes, the old packing confirmation no longer applies to the current contents. Later dispatch must validate the current packing fingerprint before offering the job.
+
+Use a disposable database in the PostgreSQL-enabled workspace. Run `pnpm exec medusa db:migrate` from `apps/backend` to apply the initial delivery job migration. Create a mixed order or reuse an unfulfilled synthetic one. Using scoped packing credentials, verify the endpoint rejects an order while either department is pending, then confirm packing in the browser after both are ready. Refresh and verify **Packed · Awaiting rider**. Replay the same confirmation and compare job IDs. Edit the grocery quantity and confirm readiness and packing are required again. Confirm Kitchen receives 403 from the packing endpoint.
+
+An earlier session was blocked by `EPERM` on the PostgreSQL connection. The live run below supersedes that result.
+
+### Chunk 3 release check
+
+The Rider Desk and Order Monitoring Desk share the responsive Medusa Admin route `/app/club-delivery`. Add synthetic Medusa users with roles `rider` and `dispatch` to the existing local `CLUB_STAFF_ROLES` map, preserving the manager and packing accounts. Riders see only their assigned jobs. The storefront confirms the current estimate at checkout and polls the member's order timeline.
+
+The demo uses club time in Asia/Kolkata, 20-minute normal travel and 35-minute evening travel from 17:00 to 21:00. Riders enter their simulated time to the club at **Start shift**. **End shift** pauses the work clock and signing back in does not reset recorded usage. The daily limit is eight hours. A shift does not carry into a new club day. Dispatch checks jobs every 15 seconds and defaults to two simultaneous trips and three in evening traffic. Change the caps through `CLUB_RIDER_CAP` and `CLUB_RIDER_SURGE_CAP` in the ignored trial environment if needed. Checkout estimates include prep, available rider time, travel, and the waiting queue.
+
+Use Node 24 and pnpm 10.11.1. Restore the disposable PostgreSQL instance, run migrations from `apps/backend`, start Medusa with `HMR_PORT=24678`, and run the storefront using its prior Webpack setup. Keep trial role and database configuration in ignored local files. Record the server, browser, IDs, and API outcomes for these cases.
+
+1. Run the packing handoff verification above. Protect the first order from unrelated synthetic traffic during its checks so job IDs can be compared reliably.
+2. Place a synthetic cash order from the member storefront. Mark both departments ready, pack, and start two rider shifts. Verify the nearest eligible rider gets the first offer. Decline it, verify the second rider is offered, then accept and pick up. Check order inventory and fulfillment, verify the member sees **Out for delivery**, verify delivering before cash returns 409, record the simulated cash capture, and replay the collection request to check there is only one capture. Mark delivered and confirm the member sees **Delivered**. Use two separate authenticated rider contexts to confirm another rider cannot modify the job or see its address.
+3. Repeat checkout with simulated prepaid. Confirm delivery succeeds with no cash capture by the rider. Exercise an expired offer and a rider close to eight cumulative hours. Use synthetic shift timestamps if needed. Verify a shift restart preserves accumulated time, the scheduler skips a rider without enough remaining time, and a checkout estimate above 60 minutes still permits an order.
+4. Report an unreachable member after pickup. Confirm the monitoring desk sees the report and the rider sees a deadline. Verify a desk-directed return and an unanswered return after the cutoff using disposable fixture timestamps if needed. Confirm the rider returns the bags, the order stays open, and the timeline records the handoff. Check the response window before and after the 75-minute cutoff. Dispatch can requeue the same returned bags or resolve exceptions through staff tools.
+5. Check the member cannot read another member's delivery, and a rider cannot access membership approval, order cancellation, or dispatch actions. Record any runtime failures separately from the completed build.
+
+The feature uses the starter's shared worker and local locking for the single-process demo. Live routing, model-assisted role simulation, deployment, and the full member cancellation and substitution screens remain later work.
+
+Earlier build evidence: 48 backend unit tests passed. The Medusa backend and Admin builds and storefront TypeScript passed.
+
+
+#### 2026-12-11 · Chunk 3 live release run
+
+**Passed all five live scenarios.** The earlier temporary database directory was gone. A fresh disposable PostgreSQL 17.12 instance listened on `127.0.0.1:55432`. Medusa 2.23.2 migrations and the starter seed completed with Node 24.24.0 and pnpm 10.11.1. Medusa ran with `HMR_PORT=24678`, and Next.js used a successful Webpack production build via `next start`. Existing environment files were preserved. The separate ignored trial config included manager and packing roles along with two rider accounts and dispatch. Packing, both riders, and dispatch signed in through separate Chromium contexts, with each session request returning HTTP 200.
+
+| Scenario | Order ID | Delivery job ID |
+| --- | --- | --- |
+| Packing handoff and desk-directed return | `order_01M9K4752ND4X381KZ836F7GSS` | `01M9K4770YMKHVG0XQ3C94SX3H` |
+| Cash delivery and offer reassignment | `order_01M9K47Q7SFYQC5EBGEVQ5CETB` | `01M9K47QWK7QPENNXE4BQREZWC` |
+| Prepaid delivery, expired offer, and shift limit | `order_01M9K48QYB837D9E02XFFJ9PJZ` | `01M9K48RKK060AGDEABVVT44JY` |
+| Unanswered return after the cutoff | `order_01M9K49Y7GRNT3NTNY6TXVJT1X` | `01M9K49Z37J36SBREHGP6AZGYV` |
+
+| Check | Observed result |
+| --- | --- |
+| Packing handoff | The member checked out with a 70-minute estimate (HTTP 200). Packing before department readiness returned HTTP 409. Kitchen's packing request returned HTTP 403. Both departments marked ready with HTTP 200. Browser packing returned HTTP 200, and **Packed · Awaiting rider** persisted after refresh. An identical replay returned HTTP 200 with the same job ID. Increasing grocery quantity from one to two invalidated grocery readiness and packing, while Kitchen stayed ready. Packing before reconfirming readiness and submitting the old fingerprint each returned HTTP 409. Repacking with the current fingerprint returned HTTP 200 and reused the job ID. |
+| Cash offer, pickup, and delivery | Checkout returned HTTP 200. With both riders on shift, the two-minute rider got the first offer, declined with HTTP 200, and the 12-minute rider got the next offer and accepted with HTTP 200. Pickup returned HTTP 200 and recorded a shipped fulfillment. Grocery stocked/reserved went from 18/1 to 17/0, and Kitchen from 19/1 to 18/0. Member order detail returned HTTP 200 and showed **Out for delivery**. Delivering before collection returned HTTP 409. Collection and its replay returned HTTP 200 and left one €22 capture. Delivery returned HTTP 200 and member tracking showed **Delivered**. |
+| Prepaid delivery, expiry, and shift limit | Checkout returned HTTP 200. After relogin and shift restart, the near-limit rider retained under ten minutes of remaining time. The scheduler skipped that rider and offered the order to the other rider. Acceptance of the expired offer returned HTTP 409 and the scheduler logged `offer_expired` and requeued the job. Restart at eight cumulative hours returned HTTP 409. Dispatch reoffer, rider acceptance, pickup, and delivery returned HTTP 200. Attempted cash collection returned HTTP 409. The single €22 simulated prepaid capture was unchanged, and the member saw **Delivered**. |
+| Desk-directed return before cutoff | Reporting the unreachable customer returned HTTP 200. Monitoring showed **Customer unreachable**, and the Rider Desk displayed the response deadline. Dispatch retry before cutoff returned HTTP 200. After a second report, dispatch directed return and the rider confirmed handoff, both HTTP 200. Member tracking returned HTTP 200 with a return event, and the Medusa order remained `pending`. |
+| Unanswered return after cutoff | Checkout, pickup, and the unreachable report returned HTTP 200. Aging the synthetic order past 75 minutes produced a five-minute response window. After the test deadline passed, dispatch retry returned HTTP 409 and the scheduler moved the job to returning. Rider handoff returned HTTP 200, the member saw **Back at the club · Staff reviewing**, and the Medusa order remained `pending`. Dispatch requeued the same job with HTTP 200. |
+| Permission denials | The first rider's offer had no address before acceptance. After the second rider accepted, only that rider's job list exposed the delivery address. The other rider's pickup returned HTTP 404. Rider dispatch action, membership approval, and order cancellation requests returned HTTP 403. Another member's tracking request returned HTTP 404. |
+
+Shift usage, offer expiration, and the unanswered response deadline were advanced using timestamps scoped to disposable trial records. No runtime failure blocked the walkthrough.
+
+
+## Chunk 4 playable demo
+
+The scenario planner covers prepaid, cash, and unreachable-customer runs. It proposes actions for synthetic roles from the current order state and leaves the selected human role in control. The order and delivery APIs remain the writers.
+
+1. Add isolated runs with a selected human role, a single synthetic order, and a distinct set of actor identities per run.
+2. Connect the worker to the existing authenticated checkout, preparation, packing, and delivery APIs. Persist progress and guard execution against stale state and duplicate actions.
+3. Add a role picker and run status screen. Verify member, staff, and rider walkthroughs with synthetic accounts in the disposable environment. Include concurrent runs and confirm their actors and orders stay separate.
+
+The Chunk 3 live report is recorded above. Its changes are still in the worktree at the start of this Chunk 4 work.
+
+The one-action executor routes readiness, packing, delivery, and prepared-cart checkout through each synthetic actor's own request transport. A missing actor pauses the action. Run persistence and worker scheduling are covered by the live test below. Synthetic actor provisioning uses local configuration.
+
+### Demo run persistence and role picker
+
+Medusa managers can create a run at **Demo Runs** (`/app/club-demo-runs`). The selected role and scenario persist under the authenticated manager's ID. The optional order reference has a unique index so an order can belong to at most one run. The page lists only the signed-in manager's runs and shows **Awaiting actor setup** before an order exists.
+
+The run table migration is included. The concurrent run record below verifies creation and reload in the manager browser. With disposable PostgreSQL, apply migrations, create two runs with different roles, reload the desk, and confirm the choices persist. Use separate manager identities to verify each sees only their own runs. The worker uses preconfigured synthetic actors to assign an order and advance the run as described below.
+
+### Run two playable demos
+
+The worker runs every 15 seconds when `CLUB_DEMO_CONFIG` is configured. It gives each run one previously unused actor group. It looks for the dedicated member's own order when the member is human. For other roles it prepares a synthetic cart, persists the cart ID, and completes checkout with the member's authenticated request. The planner runs one action per tick. The packing and delivery APIs restrict configured demo staff to the group's order, and dispatch reserves demo riders for their own group's orders.
+
+Set `CLUB_DEMO_CONFIG` as JSON in the existing ignored trial configuration:
+
+- `origin` is the Medusa origin, such as `http://127.0.0.1:9000` without a trailing slash.
+- `publishable_key` is the test sales channel key.
+- `groups` contains distinct entries with a `key` and an `actors` object containing `member`, `groceries`, `kitchen`, `packing`, `rider`, and `dispatch`. Each actor has its Medusa `id` and a matching bearer `token` from its normal login. Each member needs active club membership. Add the staff IDs and roles to the existing local `CLUB_STAFF_ROLES` map, preserving the manager. Use separate synthetic users for each group.
+- `cart` contains `region_id`, `sales_channel_id`, `shipping_option_id`, `items` (array of `variant_id` and `quantity`), and a synthetic `address` with `first_name`, `last_name`, `address_1`, `city`, `postal_code`, `country_code`, and optional `phone`. Use the existing classified milk and sandwich fixtures. All credentials stay outside Git.
+
+Apply both Demo Run migrations to a disposable database, start Medusa and the storefront in their previous trial configuration, and open **Demo Runs** as a manager. Create a prepaid run with Member as the human role and a cash run with Rider as the human role. Check each acquired a distinct group. Sign in as the corresponding human actor in a separate browser context. Place the mixed order as the first member, then confirm that preparation, packing and delivery advance without intervention. Start the second rider's shift, accept the assigned offer, pick up, confirm cash, and deliver. Verify the simulator placed and prepared its order while leaving every rider action to the human. Check off-group preparation and delivery attempts fail with 404 and the dispatcher assigns only the reserved rider.
+
+Also test the unreachable scenario if a third group is available. Each group is single-use for this trial. Account registration, token refresh, and group resets are outside the current worker. Record group keys, order IDs, observed actions, and HTTP outcomes without tokens or passwords.
+
+
+#### 2026-12-11 · Chunk 4 concurrent playable demo run
+
+**Passed both requested demos.** Reused the disposable Chunk 3 PostgreSQL 17.12 instance and its classified milk and sandwich variants. Both Demo Run migrations completed. Used Node 24.24.0, pnpm 10.11.1, Medusa with `HMR_PORT=24678`, and the Webpack production storefront. Two distinct six-actor groups were configured in the ignored trial environment, with previous staff roles preserved. The manager, human Member, and human Rider used separate Chromium contexts.
+
+| Run | Group | Run ID | Order ID | Delivery job ID |
+| --- | --- | --- | --- | --- |
+| Prepaid · Human Member | `chunk4-1-8b29fe87` | `01M9K5K4KH5E8BAKR3EBFEAQAQ` | `order_01M9K5KQNZ1VG8G0SKG435YV71` | `01M9K5MSTZANZ96SCNZ2KDK489` |
+| Cash · Human Rider | `chunk4-2-8b29fe87` | `01M9K5K5WA84RKWS6F8B0AJX6T` | `order_01M9K5KG00J5Q1FJMM6C015NY2` | `01M9K5MSXG4949YDNRB0QXJS8E` |
+
+| Check | Actual result |
+| --- | --- |
+| Manager run creation and persistence | Both browser submissions to `POST /admin/club-demo-runs` returned HTTP 201. The role and scenario labels persisted on reload. Manager run reads returned HTTP 200 and showed distinct group claims. |
+| Prepaid Member and simulated staff | When the worker had created the other run's cash order, the Member run still had no cart or order. Human storefront sign-in and checkout returned HTTP 200. The worker linked the exact human-created order, completed both departments and packing with HTTP 200, then used the group's reserved rider to accept, pick up, and deliver. The retained single prepaid capture and the member's **Delivered** timeline were verified. Order detail returned HTTP 200. |
+| Cash Rider and simulated member | The worker's authenticated checkout, both department updates, and packing returned HTTP 200. The packed job remained unassigned through another worker tick while the human Rider was off shift. After human shift start the offer went only to that group's rider. The job stayed offered, accepted, picked up with cash due, and picked up after collection through separate worker ticks until each human action. Browser shift start, acceptance, pickup, collection confirmation, and delivery each returned HTTP 200. One cash capture was recorded. |
+| Group isolation | Each order belonged to its own configured member, both packing records used their respective packing actors, and the delivery jobs used their respective reserved riders. Both scoped preparation list requests returned HTTP 200 and contained only the corresponding order. The cash Rider's delivery list returned HTTP 200 and contained only that job. |
+| Off-group preparation and delivery | In both directions, a grocery actor's `POST /admin/club-order-queue/:id` against the other order returned HTTP 404, “Order not found.” A rider's off-group acceptance request to `POST /admin/club-delivery` returned HTTP 404, “Delivery job not found.” |
+
+The first browser attempt timed out at cash collection because the automation omitted the **Confirm collection** dialog action. Reopening the same Rider Desk as the same actor and confirming the dialog completed that same order. No application blocker remained. The optional unreachable playable demo was untested because this run provisioned two groups.

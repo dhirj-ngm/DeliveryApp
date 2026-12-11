@@ -1,14 +1,18 @@
-import { loadEnv, defineConfig } from '@medusajs/framework/utils'
+import { loadEnv, defineConfig } from "@medusajs/framework/utils"
 
-loadEnv(process.env.NODE_ENV || 'development', process.cwd())
+loadEnv(process.env.NODE_ENV || "development", process.cwd())
 
 module.exports = defineConfig({
   modules: [
     { resolve: "./src/modules/club-membership" },
+    { resolve: "./src/modules/club-delivery" },
+    { resolve: "./src/modules/club-demo" },
     {
       resolve: "@medusajs/medusa/payment",
       options: {
-        providers: [{ resolve: "./src/modules/club-cash-payment", id: "default" }],
+        providers: [
+          { resolve: "./src/modules/club-cash-payment", id: "default" },
+        ],
       },
     },
   ],
@@ -20,6 +24,6 @@ module.exports = defineConfig({
       authCors: process.env.AUTH_CORS!,
       jwtSecret: process.env.JWT_SECRET,
       cookieSecret: process.env.COOKIE_SECRET,
-    }
-  }
+    },
+  },
 })

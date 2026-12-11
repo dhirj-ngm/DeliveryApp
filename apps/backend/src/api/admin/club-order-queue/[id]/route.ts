@@ -1,3 +1,4 @@
+import { demoOrderScope } from "../../../../modules/club-demo/order-scope"
 import type {
   AuthenticatedMedusaRequest,
   MedusaResponse,
@@ -18,6 +19,11 @@ export async function POST(
     return
   }
 
+  const scopedOrder = await demoOrderScope(req.scope, req.auth_context.actor_id)
+  if (scopedOrder !== undefined && scopedOrder !== req.params.id) {
+    res.status(404).json({ message: "Order not found." })
+    return
+  }
   const { result } = await markDepartmentReadyWorkflow(req.scope).run({
     input: {
       order_id: req.params.id,

@@ -7,8 +7,13 @@ import {
   defineMiddlewares,
   validateAndTransformBody,
 } from "@medusajs/framework/http"
+import { createDemoRunBody } from "./admin/club-demo-runs/validators"
+import { deliveryActionBody } from "./admin/club-delivery/validators"
 import { requireClubStaffAccess } from "./admin/_middleware/club-staff-access"
-import { markReadyBody } from "./admin/club-order-queue/validators"
+import {
+  confirmPackingBody,
+  markReadyBody,
+} from "./admin/club-order-queue/validators"
 import { reviewMembershipBody } from "./admin/club-memberships/validators"
 
 // The product index declares filterable `status` and `sales_channel_ids`, so
@@ -21,8 +26,42 @@ export default defineMiddlewares({
     },
     {
       method: ["GET"],
+      matcher: "/admin/club-demo-runs",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/club-demo-runs",
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(createDemoRunBody),
+      ],
+    },
+    {
+      method: ["GET"],
+      matcher: "/admin/club-delivery",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/club-delivery",
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(deliveryActionBody),
+      ],
+    },
+    {
+      method: ["GET"],
       matcher: "/admin/club-order-queue",
       middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/club-order-queue/:id/pack",
+      middlewares: [
+        authenticate("user", ["session", "bearer"]),
+        validateAndTransformBody(confirmPackingBody),
+      ],
     },
     {
       method: ["POST"],
@@ -53,6 +92,19 @@ export default defineMiddlewares({
         requireEligibleCart,
         requireAddressDelivery,
       ],
+    },
+    {
+      method: ["GET"],
+      matcher: "/store/club-delivery-estimate",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        requireActiveMembership,
+      ],
+    },
+    {
+      method: ["GET"],
+      matcher: "/store/club-delivery/:id",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
       method: ["GET"],

@@ -83,3 +83,14 @@ export function queueProductIds(orders: QueueOrder[]) {
     ),
   ]
 }
+
+export function packingFingerprint(
+  order: ReturnType<typeof summarizeQueueOrder>,
+) {
+  return JSON.stringify(
+    order.groups.map(({ department, fingerprint }) => [
+      department,
+      fingerprint,
+    ]),
+  )
+}

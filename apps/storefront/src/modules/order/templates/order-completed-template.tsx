@@ -2,6 +2,7 @@ import { Heading } from "@modules/common/components/ui"
 import { cookies as nextCookies } from "next/headers"
 
 import CartTotals from "@modules/common/components/cart-totals"
+import DeliveryStatus from "@modules/order/components/delivery-status"
 import Help from "@modules/order/components/help"
 import Items from "@modules/order/components/items"
 import OnboardingCta from "@modules/order/components/onboarding-cta"
@@ -40,6 +41,7 @@ export default async function OrderCompletedTemplate({
           <Heading level="h2" className="flex flex-row text-3xl-regular">
             Summary
           </Heading>
+          <DeliveryStatus orderId={order.id} />
           <Items order={order} />
           <CartTotals totals={order} />
           <ShippingDetails order={order} />

@@ -10,7 +10,14 @@ import type {
 } from "@medusajs/framework/http"
 
 type StaffRole =
-  "manager" | "membership" | "inventory" | "groceries" | "kitchen" | "packing"
+  | "manager"
+  | "membership"
+  | "inventory"
+  | "groceries"
+  | "kitchen"
+  | "packing"
+  | "dispatch"
+  | "rider"
 
 const roles = new Set<StaffRole>([
   "manager",
@@ -19,6 +26,8 @@ const roles = new Set<StaffRole>([
   "groceries",
   "kitchen",
   "packing",
+  "dispatch",
+  "rider",
 ])
 
 function loadStaffRoles() {
@@ -61,6 +70,11 @@ const adminShellReads = new Set([
 ])
 
 const staffRoles = loadStaffRoles()
+
+export const configuredRiderIds = () =>
+  [...(staffRoles?.entries() ?? [])]
+    .filter(([, role]) => role === "rider")
+    .map(([id]) => id)
 
 export function getClubStaffRole(req: MedusaRequest): StaffRole | undefined {
   const actorId = (req as Partial<AuthenticatedMedusaRequest>).auth_context
@@ -107,6 +121,8 @@ export async function requireClubStaffAccess(
   if (
     role === "manager" ||
     (role && read && adminShellReads.has(path)) ||
+    ((role === "rider" || role === "dispatch") &&
+      path === "/admin/club-delivery") ||
     (role === "kitchen" &&
       read &&
       (path === "/admin/products" || Boolean(product))) ||
@@ -119,6 +135,9 @@ export async function requireClubStaffAccess(
     ((role === "groceries" || role === "kitchen" || role === "packing") &&
       read &&
       path === "/admin/club-order-queue") ||
+    (role === "packing" &&
+      req.method === "POST" &&
+      /^\/admin\/club-order-queue\/[^/]+\/pack$/.test(path)) ||
     ((role === "groceries" || role === "kitchen") &&
       req.method === "POST" &&
       /^\/admin\/club-order-queue\/[^/]+$/.test(path))
