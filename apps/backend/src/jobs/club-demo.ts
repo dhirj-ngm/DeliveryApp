@@ -1,3 +1,4 @@
+import { chooseWithQwen } from "../modules/club-demo/qwen"
 import type { ILockingModule, MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import {
@@ -133,6 +134,7 @@ export default async function runClubDemo(container: MedusaContainer) {
 
         const result = await executeDemoTick({
           actors,
+          chooseAction: chooseWithQwen,
           load: async () => ({
             humanRole: run.human_role,
             scenario: run.scenario,
@@ -176,6 +178,11 @@ export default async function runClubDemo(container: MedusaContainer) {
                 items: fixture.items,
                 shipping_address: fixture.address,
                 billing_address: fixture.address,
+                ...(fixture.delivery_pin
+                  ? {
+                      metadata: { club_delivery_pin: fixture.delivery_pin },
+                    }
+                  : {}),
               },
             })
             await addShippingMethodToCartWorkflow(container).run({
@@ -200,6 +207,11 @@ export default async function runClubDemo(container: MedusaContainer) {
           },
         })
         if (result.status === "acted") {
+          if (result.decisionSource === "model") {
+            logger.info(
+              `Qwen selected ${result.action.action} for ${result.action.role} in demo run ${run.id}.`,
+            )
+          }
           const checkout = result.response as { order?: { id?: string } } | null
           const created =
             result.action.action === "place_order"

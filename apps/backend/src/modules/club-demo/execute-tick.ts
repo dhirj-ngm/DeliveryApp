@@ -15,6 +15,10 @@ type DemoRunAccess = {
   // The caller holds the run lock while refreshing and executing one action.
   load: () => Promise<DemoRun>
   actors: Partial<Record<DemoRole, RequestAsActor>>
+  chooseAction?: (
+    actions: readonly DemoAction[],
+    scenario: DemoRun["scenario"],
+  ) => Promise<number | undefined>
   prepareMemberCart: (payment: "prepaid" | "cash") => Promise<string>
 }
 
@@ -39,8 +43,20 @@ function routeFor(action: Exclude<DemoAction, { action: "place_order" }>) {
 }
 
 export async function executeDemoTick(run: DemoRunAccess) {
-  const [action] = planDemoActions(await run.load())
-  if (!action) return { status: "waiting" } as const
+  const snapshot = await run.load()
+  const actions = planDemoActions(snapshot)
+  if (!actions.length) return { status: "waiting" } as const
+
+  const index =
+    actions.length > 1
+      ? await run.chooseAction?.(actions, snapshot.scenario)
+      : undefined
+  const selectedByModel =
+    typeof index === "number" &&
+    Number.isInteger(index) &&
+    index >= 0 &&
+    index < actions.length
+  const action = actions[selectedByModel ? index : 0]
 
   const request = run.actors[action.role]
   if (!request)
@@ -66,5 +82,10 @@ export async function executeDemoTick(run: DemoRunAccess) {
     return { status: "checkout_incomplete", response } as const
   }
 
-  return { status: "acted", action, response } as const
+  return {
+    status: "acted",
+    action,
+    response,
+    decisionSource: selectedByModel ? "model" : "rules",
+  } as const
 }

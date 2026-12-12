@@ -24,7 +24,7 @@ import { getLocale } from "./locale-actions"
 export async function retrieveCart(cartId?: string, fields?: string) {
   const id = cartId || (await getCartId())
   fields ??=
-    "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name"
+    "*items, *region, *items.product, *items.variant, *items.thumbnail, *items.metadata, +items.total, *promotions, +shipping_methods.name, +metadata"
 
   if (!id) {
     return null
@@ -70,7 +70,7 @@ export async function getOrSetCart(countryCode: string) {
     const cartResp = await sdk.store.cart.create(
       { region_id: region.id, locale: locale || undefined },
       {},
-      headers
+      headers,
     )
     cart = cartResp.cart
 
@@ -145,7 +145,7 @@ export async function addToCart({
         quantity,
       },
       {},
-      headers
+      headers,
     )
     .then(async () => {
       const cartCacheTag = await getCacheTag("carts")
@@ -239,7 +239,7 @@ export async function setShippingMethod({
 
 export async function initiatePaymentSession(
   cart: HttpTypes.StoreCart,
-  data: HttpTypes.StoreInitializePaymentSession
+  data: HttpTypes.StoreInitializePaymentSession,
 ) {
   const headers = {
     ...(await getAuthHeaders()),
@@ -303,7 +303,7 @@ export async function removeDiscount(code: string) {
 
 export async function removeGiftCard(
   codeToRemove: string,
-  giftCards: any[]
+  giftCards: any[],
   // giftCards: GiftCard[]
 ) {
   //   const cartId = getCartId()
@@ -323,7 +323,7 @@ export async function removeGiftCard(
 
 export async function submitPromotionForm(
   currentState: unknown,
-  formData: FormData
+  formData: FormData,
 ) {
   const code = formData.get("code") as string
   try {
@@ -376,13 +376,13 @@ export async function setAddresses(currentState: unknown, formData: FormData) {
         province: formData.get("billing_address.province"),
         phone: formData.get("billing_address.phone"),
       }
-    await updateCart(data)
+    await updateCart({ ...data, metadata: { club_delivery_pin: null } })
   } catch (e: any) {
     return e.message
   }
 
   redirect(
-    `/${formData.get("shipping_address.country_code")}/checkout?step=delivery`
+    `/${formData.get("shipping_address.country_code")}/checkout?step=delivery`,
   )
 }
 
@@ -470,4 +470,48 @@ export async function listCartOptions() {
     headers,
     cache: "force-cache",
   })
+}
+
+export async function saveDeliveryPin(
+  _: { message: string; ok: boolean },
+  formData: FormData,
+) {
+  const longitude = formData.get("longitude")
+  const latitude = formData.get("latitude")
+  if (
+    typeof longitude !== "string" ||
+    !longitude.trim() ||
+    typeof latitude !== "string" ||
+    !latitude.trim()
+  ) {
+    return { ok: false, message: "Enter a latitude and longitude." }
+  }
+  const lon = Number(longitude)
+  const lat = Number(latitude)
+  if (
+    !Number.isFinite(lon) ||
+    !Number.isFinite(lat) ||
+    Math.abs(lon) > 180 ||
+    Math.abs(lat) > 90
+  ) {
+    return { ok: false, message: "Enter valid coordinates." }
+  }
+
+  try {
+    await sdk.client.fetch("/store/club-delivery-estimate", {
+      query: { lat, lon },
+      headers: await getAuthHeaders(),
+      cache: "no-store",
+    })
+    await updateCart({ metadata: { club_delivery_pin: [lon, lat] } })
+    return { ok: true, message: "Delivery pin saved." }
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : "Could not save your delivery pin.",
+    }
+  }
 }

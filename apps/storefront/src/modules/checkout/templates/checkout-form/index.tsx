@@ -1,3 +1,4 @@
+import DeliveryPin from "@modules/checkout/components/delivery-pin"
 import { getDeliveryEstimate } from "@lib/data/delivery"
 import { listCartShippingMethods } from "@lib/data/fulfillment"
 import { listCartPaymentMethods } from "@lib/data/payment"
@@ -20,7 +21,15 @@ export default async function CheckoutForm({
 
   const shippingMethods = await listCartShippingMethods(cart.id)
   const paymentMethods = await listCartPaymentMethods(cart.region?.id ?? "")
-  const estimate = await getDeliveryEstimate()
+  const storedPin = cart.metadata?.club_delivery_pin
+  const pin =
+    Array.isArray(storedPin) &&
+    storedPin.length === 2 &&
+    storedPin.every((value) => typeof value === "number")
+      ? (storedPin as [number, number])
+      : undefined
+  const baseEstimate = await getDeliveryEstimate()
+  const estimate = (pin && (await getDeliveryEstimate(pin))) || baseEstimate
 
   if (!shippingMethods || !paymentMethods) {
     return null
@@ -39,6 +48,10 @@ export default async function CheckoutForm({
         </section>
       )}
       <Addresses cart={cart} customer={customer} />
+      {baseEstimate?.locality_configured &&
+        cart.shipping_address?.address_1 && (
+          <DeliveryPin key={pin?.join(",") ?? "no-pin"} pin={pin} />
+        )}
 
       <Shipping cart={cart} availableShippingMethods={shippingMethods} />
 

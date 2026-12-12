@@ -1,3 +1,8 @@
+import {
+  deliveryPin,
+  isInDeliveryArea,
+  loadClubLocality,
+} from "../../../lib/club-locality"
 import type {
   MedusaNextFunction,
   MedusaRequest,
@@ -17,10 +22,24 @@ export async function requireAddressDelivery(
     entity: "cart",
     fields: [
       "shipping_address.address_1",
+      "metadata",
       "shipping_methods.shipping_option_id",
     ],
     filters: { id: req.params.id },
   })
+  const locality = loadClubLocality()
+  const pin = deliveryPin(cart?.metadata)
+  if (locality && !pin && process.env.CLUB_REQUIRE_DELIVERY_PIN === "true") {
+    res
+      .status(400)
+      .json({ message: "Save a delivery pin before placing the order." })
+    return
+  }
+  if (locality && pin && !isInDeliveryArea(pin, locality.boundary)) {
+    res.status(422).json({ message: "This pin is outside the delivery area." })
+    return
+  }
+
   const options = [
     ...new Set(
       cart?.shipping_methods?.flatMap((method) =>
@@ -46,9 +65,7 @@ export async function requireAddressDelivery(
     }
   }
 
-  res
-    .status(400)
-    .json({
-      message: "Choose delivery to a street address before placing the order.",
-    })
+  res.status(400).json({
+    message: "Choose delivery to a street address before placing the order.",
+  })
 }

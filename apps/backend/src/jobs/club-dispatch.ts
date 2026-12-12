@@ -1,3 +1,4 @@
+import { orderRoadTravelMinutes } from "../lib/club-locality"
 import { CLUB_DEMO_MODULE } from "../modules/club-demo"
 import type { ClubDemoService } from "../modules/club-demo/service"
 import { loadDemoRuntime } from "../modules/club-demo/runtime-config"
@@ -130,7 +131,11 @@ export default async function runClubDispatch(container: MedusaContainer) {
               typeof entry === "object" &&
               typeof entry.travel_minutes === "number",
           )
-        if (lastEstimate && lastEstimate.travel_minutes !== travel) {
+        if (
+          lastEstimate &&
+          lastEstimate.travel_source !== "osm_osrm" &&
+          lastEstimate.travel_minutes !== travel
+        ) {
           const eta = Math.max(
             now.getTime(),
             job.eta_at.getTime() +
@@ -195,6 +200,8 @@ export default async function runClubDispatch(container: MedusaContainer) {
         const skipped = Array.isArray(current.skipped_riders?.ids)
           ? current.skipped_riders.ids
           : []
+        const roadMinutes = await orderRoadTravelMinutes(order.metadata)
+        const tripMinutes = roadMinutes ?? travel
         const rider = chooseRider(
           shifts.filter(({ rider_id }) => {
             const group = groupByOrder.get(current.order_id)
@@ -204,7 +211,7 @@ export default async function runClubDispatch(container: MedusaContainer) {
           }),
           new Set([...busy, ...skipped]),
           now,
-          travel,
+          tripMinutes,
         )
         if (!rider) return
 
@@ -217,7 +224,7 @@ export default async function runClubDispatch(container: MedusaContainer) {
           rider_id: rider.rider_id,
           offer_expires_at: new Date(now.getTime() + 2 * minute),
           eta_at: new Date(
-            now.getTime() + (rider.pickup_minutes + travel) * minute,
+            now.getTime() + (rider.pickup_minutes + tripMinutes) * minute,
           ),
           timeline: {
             events: [
@@ -225,7 +232,9 @@ export default async function runClubDispatch(container: MedusaContainer) {
               {
                 action: "offered",
                 at: now.toISOString(),
-                travel_minutes: travel,
+                travel_minutes: tripMinutes,
+                travel_source:
+                  roadMinutes === undefined ? "synthetic" : "osm_osrm",
               },
             ],
           },

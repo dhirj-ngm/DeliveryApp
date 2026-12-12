@@ -7,7 +7,7 @@
 | 2. Member and store | Membership Desk, storefront, Inventory Desk, kitchen and grocery queues | Approved member orders. Staff complete the two queues independently. Packing waits for both | Verified. Membership, inventory, storefront checkout, department queues, and scoped staff checks passed. |
 | 3. Rider and dispatch | Delivery offers, ETA, handoff, cash collection, delivery and return | A decline reoffers the job. The eight-hour limit survives relogin. A delayed order stays open | Passed the live synthetic release check on disposable PostgreSQL and Chromium. |
 | 4. Playable order | Isolated test session and simulation worker with a profile for each role | Play as member, rider, or operator. Other roles advance the same order through authenticated actions | Passed the concurrent prepaid Member and cash Rider live checks, including off-group isolation. |
-| 5. Agent and traffic | Local Qwen for scenario decisions and explanations, plus a traffic adapter | Replay a disruption, verify which role acted, and verify model timeout and traffic fallback behavior | Pending |
+| 5. Agent and traffic | Local Qwen for scenario decisions and explanations, plus a traffic adapter | Replay a disruption, verify which role acted, and verify model timeout and traffic fallback behavior | Demo verified with Qwen, rules fallback, provisional Lucknow coverage, and OSRM checkout-to-delivery. Live traffic remains pending. |
 | 6. Test deployment | Private test URL, synthetic accounts, repeatable scenarios and logs | A tester completes each role walkthrough from a phone | Pending |
 
 ## Commerce trial
@@ -308,3 +308,55 @@ Also test the unreachable scenario if a third group is available. Each group is 
 | Off-group preparation and delivery | In both directions, a grocery actor's `POST /admin/club-order-queue/:id` against the other order returned HTTP 404, “Order not found.” A rider's off-group acceptance request to `POST /admin/club-delivery` returned HTTP 404, “Delivery job not found.” |
 
 The first browser attempt timed out at cash collection because the automation omitted the **Confirm collection** dialog action. Reopening the same Rider Desk as the same actor and confirming the dialog completed that same order. No application blocker remained. The optional unreachable playable demo was untested because this run provisioned two groups.
+
+## Chunk 5 locality and Qwen
+
+Pickup candidate is the user-supplied Nominatim listing for Flipkart Wholesale, Sultanpur Road, Marhar Mau Khurd, Lucknow 226030. Treat Ansal City and Sushant Golf City as the requested coverage names, with overlap permitted. Use a confirmed GeoJSON footprint and a pin at the pickup gate. Keep the address as a reference until the coordinates and boundary are confirmed.
+
+The authenticated estimate endpoint accepts `lat` and `lon`, checks a configured Polygon or MultiPolygon, and rejects outside pins. OSRM supplies a base road duration with a synthetic fallback when unavailable. Checkout supports entering a pin or using browser location. With pin enforcement enabled, the API rejects a missing or out-of-area pin. The pin is copied to the order and dispatch uses the OSRM road leg when available. A draggable map pin remains future UI work. OSM road data supplies baseline routing. Live traffic needs a separate traffic source.
+
+The worker can ask local Ollama `qwen3:1.7b` to pick among eligible synthetic actions. The prompt includes the scenario and action names. A timeout or invalid response falls back to the existing planner. Set the Ollama origin in the ignored trial environment and run a mixed order with both synthetic departments pending. Verify the Qwen selection in the worker log, then stop Ollama and verify a second run still progresses.
+
+### Lucknow demo fixture
+
+The pickup is now pinned to OSM node 10902345006 (26.79929° N, 81.00399° E) via the Mapcarta listing. [lucknow-locality.json](trials/lucknow-locality.json) includes a hand-drawn demo footprint, two sourced public landmarks, and one outside test pin. Load it into `CLUB_LOCALITY_CONFIG` for the disposable trial. The full proposed township also has a UP RERA layout reference. Its boundary has not been georeferenced or enabled for delivery. The pickup remains the shop marker until the loading gate is verified.
+
+The live estimate check below records OSRM road durations and the separate application ETA.
+
+Fixture verification checks the pickup, both inside landmarks, and the outside pin using the application boundary code. All 64 backend unit tests passed. An earlier workspace could not resolve the external OSRM host or connect to local Ollama.
+
+
+### 2026-12-12 · Chunk 5 live run
+
+The earlier temporary PostgreSQL data was unavailable, so this run used a fresh disposable PostgreSQL 17.12 instance on `127.0.0.1:55432` with Node 24.24.0, pnpm 10.11.1, and the existing Medusa migrations. The separate Git-ignored trial config loaded `docs/trials/lucknow-locality.json`. The original local environment files were preserved. The test used the public Project OSRM router and the approved synthetic member.
+
+| Fixture pin | Live route and estimate | With router unreachable |
+| --- | --- | --- |
+| Lulu Mall | OSRM road duration 231.7 seconds. HTTP 200, 55-minute ETA, `osm_osrm`. | HTTP 200, 70-minute ETA, `synthetic`. |
+| Ansal Green Belt | OSRM road duration 167.9 seconds. HTTP 200, 55-minute ETA, `osm_osrm`. | HTTP 200, 70-minute ETA, `synthetic`. |
+| Outside test pin | HTTP 422, `eligible: false`. | HTTP 422, `eligible: false`. |
+
+The ETA includes the simulated rider wait. The routing failure was tested with a configured loopback destination with no listener.
+
+
+| Worker mode | Run ID | Order ID | Observed result |
+| --- | --- | --- | --- |
+| Local Ollama `qwen3:1.7b` | `01M9MTNT8DEJH0W8F2PMQWC6D2` | `order_01M9MTP76S7WXVETEAWKC3HPH5` | Run creation returned HTTP 201. The worker logged “Qwen selected mark_ready for groceries” for this run. Checkout, both department updates, and packing returned HTTP 200. The scoped queue confirmed both departments ready and the order packed. |
+| Ollama disabled | `01M9MTRBZV42YHQGCSQT2S0WRR` | `order_01M9MTRG37V5MD1EMCBDTA196T` | Ollama was stopped and Medusa restarted without its origin. A loopback request returned `ECONNREFUSED`. A fresh run returned HTTP 201. Checkout, both department updates, and packing returned HTTP 200. Its separate mixed order reached both departments ready and `confirm_packing`, confirmed by an HTTP 200 scoped queue read. |
+
+The CPU model's cold probe took 8,435 ms and its warm probe took 527 ms. The model was warmed before the worker check because the application has a four-second selection timeout. The second routing-failure check still returned `synthetic` for both eligible pins (80 minutes with one packed order waiting) and HTTP 422 for the outside pin.
+
+After restoring live OSRM with Ollama still disabled, both inside pins returned HTTP 200 with `osm_osrm` and a 70-minute ETA with two packed orders waiting. The outside pin still returned HTTP 422.
+
+All requested live checks passed. The selected pin still needs to be carried through checkout and dispatch. This run verified baseline road routing through OSRM.
+
+
+### Lucknow checkout-to-delivery verification
+
+Set `CLUB_REQUIRE_DELIVERY_PIN=true` in the ignored locality trial configuration to require a pin for every checkout. Saving the shipping address again clears the earlier pin. The storefront supports current location and coordinate entry with an OpenStreetMap reference. Synthetic runs with automatic checkout can set `cart.delivery_pin` in `CLUB_DEMO_CONFIG` when the requirement is enabled.
+
+The disposable API trial returned 400 for a missing pin and 422 for the outside fixture pin. Checkout accepted the Lulu Mall fixture pin and carried it into order `order_01M9MV60E62S99AA9T1AXAW00B`. Delivery job `01M9MV8KS362VN36ZMKE8C1HA7` recorded a four-minute OSRM travel leg at offer and pickup. A scoped synthetic rider accepted, picked up, and delivered it, and member tracking returned Delivered. An earlier successful checkout during the test left another synthetic order after the verification script initially queried order metadata through the member API. That metadata was confirmed through the authenticated Admin API on the recorded rerun.
+
+The layout fixture is provisional. Production use still needs the full township boundary and confirmation of the shop's loading entrance. Live traffic remains separate from the OSRM road estimate.
+
+Chromium on the Webpack production storefront rejected the outside coordinate, saved the Lulu Mall coordinate, and retained the pin after reload. The build used the publishable key for the current disposable database. All 64 backend unit tests passed.

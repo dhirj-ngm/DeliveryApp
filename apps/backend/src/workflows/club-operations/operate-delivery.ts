@@ -135,6 +135,16 @@ async function advanceJob(
     ) {
       conflict("This offer expired. Refresh to see your next offer.")
     }
+    const latestEstimate = Array.isArray(job.timeline?.events)
+      ? [...job.timeline.events]
+          .reverse()
+          .find((entry) => entry && typeof entry.travel_minutes === "number")
+      : undefined
+    const travelMinutes =
+      latestEstimate?.travel_source === "osm_osrm"
+        ? Number(latestEstimate.travel_minutes)
+        : simulatedTravelMinutes(now)
+
     if (
       input.role === "rider" &&
       ["accept", "pickup", "collect_cash", "deliver"].includes(action)
@@ -144,7 +154,7 @@ async function advanceJob(
       })
       const travel =
         action === "accept" || action === "pickup"
-          ? (simulatedTravelMinutes(now) +
+          ? (travelMinutes +
               (action === "accept" ? (shift?.pickup_minutes ?? 0) : 0)) *
             minute
           : 0
@@ -264,7 +274,6 @@ async function advanceJob(
       action === "requeue_return" ||
       action === "reoffer"
     const newTripEstimate = action === "pickup" || action === "retry_delivery"
-    const travelMinutes = simulatedTravelMinutes(now)
     return delivery.updateDeliveryJobs({
       id: job.id,
       status: rule.to,
@@ -274,7 +283,15 @@ async function advanceJob(
           {
             action,
             at: now.toISOString(),
-            ...(newTripEstimate ? { travel_minutes: travelMinutes } : {}),
+            ...(newTripEstimate
+              ? {
+                  travel_minutes: travelMinutes,
+                  travel_source:
+                    latestEstimate?.travel_source === "osm_osrm"
+                      ? "osm_osrm"
+                      : "synthetic",
+                }
+              : {}),
           },
         ],
       },

@@ -54,3 +54,24 @@ test("does not substitute another actor when the required identity is absent", a
   ).resolves.toEqual({ status: "actor_unavailable", role: "groceries" })
   expect(request).not.toHaveBeenCalled()
 })
+
+test.each([
+  [1, "kitchen", "model"],
+  [99, "groceries", "rules"],
+])(
+  "uses only eligible candidates for decision index %s",
+  async (index, role, decisionSource) => {
+    const request = jest.fn().mockResolvedValue({ order })
+    const result = await executeDemoTick({
+      load: async () => ({ order, humanRole: "member", scenario: "cash" }),
+      actors: { groceries: request, kitchen: request },
+      chooseAction: async () => index,
+    })
+    expect(result).toMatchObject({
+      status: "acted",
+      action: { role },
+      decisionSource,
+    })
+    expect(request).toHaveBeenCalledTimes(1)
+  },
+)

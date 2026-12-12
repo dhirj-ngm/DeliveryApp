@@ -1,0 +1,27 @@
+{
+  "pickup": [81.00399, 26.79929],
+  "boundary": {
+    "type": "Polygon",
+    "coordinates": [[
+      [80.989, 26.782],
+      [81.001, 26.782],
+      [81.010, 26.792],
+      [81.009, 26.802],
+      [81.001, 26.802],
+      [80.989, 26.789],
+      [80.989, 26.782]
+    ]]
+  },
+  "metadata": {
+    "status": "demo-only",
+    "pickup_feature": "https://www.openstreetmap.org/node/10902345006",
+    "pickup_verification": "OSM shop marker via Mapcarta. Loading entrance unverified.",
+    "boundary_basis": "Hand-drawn demo footprint containing the pickup and two nearby public landmarks. It covers a sample of the requested area.",
+    "layout_reference": "https://up-rera.in/ViewDocument?Param=ApprovedMap-10016Site+Plan.pdf"
+  },
+  "checks": [
+    {"name": "Lulu Mall public landmark", "pin": [80.99192, 26.78431], "eligible": true, "source": "https://mapcarta.com/W700304178"},
+    {"name": "Ansal Green Belt public landmark", "pin": [80.99634, 26.78902], "eligible": true, "source": "https://mapcarta.com/W700291436"},
+    {"name": "Outside test pin", "pin": [81.020, 26.807], "eligible": false}
+  ]
+}

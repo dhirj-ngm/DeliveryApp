@@ -1,3 +1,4 @@
+import { position } from "../../lib/club-locality"
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 import { demoRoles } from "./scenario"
@@ -19,6 +20,7 @@ const schema = z.object({
   publishable_key: z.string().min(1),
   groups: z.array(group).min(1),
   cart: z.object({
+    delivery_pin: position.optional(),
     region_id: z.string().min(1),
     sales_channel_id: z.string().min(1),
     shipping_option_id: z.string().min(1),

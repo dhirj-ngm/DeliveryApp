@@ -1,3 +1,9 @@
+import {
+  isInDeliveryArea,
+  loadClubLocality,
+  position,
+  roadTravelMinutes,
+} from "../../../lib/club-locality"
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { configuredRiderIds } from "../../admin/_middleware/club-staff-access"
 import {
@@ -13,7 +19,37 @@ import type { ClubDeliveryService } from "../../../modules/club-delivery/service
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const delivery = req.scope.resolve<ClubDeliveryService>(CLUB_DELIVERY_MODULE)
   const now = new Date()
-  const travel = simulatedTravelMinutes(now)
+  const locality = loadClubLocality()
+  const { lat, lon } = req.query
+  let roadMinutes: number | undefined
+  if (lat !== undefined || lon !== undefined) {
+    const point = position.safeParse(
+      [lon, lat].map((value) =>
+        typeof value === "string" && value.trim() ? Number(value) : NaN,
+      ),
+    )
+    if (!point.success) {
+      res
+        .status(400)
+        .json({ message: "Provide a valid latitude and longitude." })
+      return
+    }
+    if (!locality) {
+      res
+        .status(503)
+        .json({ message: "The delivery boundary has not been configured." })
+      return
+    }
+    if (!isInDeliveryArea(point.data, locality.boundary)) {
+      res.status(422).json({
+        eligible: false,
+        message: "This pin is outside the delivery area.",
+      })
+      return
+    }
+    roadMinutes = await roadTravelMinutes(locality.pickup, point.data)
+  }
+  const travel = roadMinutes ?? simulatedTravelMinutes(now)
   const ids = configuredRiderIds()
   const [shifts, active, waiting] = await Promise.all([
     ids.length
@@ -42,5 +78,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       (Math.max(prep, availability) + travel + waiting.length * 8) / 5,
     ) * 5
   res.setHeader("Cache-Control", "private, no-store")
-  res.json({ minutes, longer_than_target: minutes > 60, source: "synthetic" })
+  res.json({
+    minutes,
+    locality_configured: Boolean(locality),
+    longer_than_target: minutes > 60,
+    source: roadMinutes === undefined ? "synthetic" : "osm_osrm",
+  })
 }
