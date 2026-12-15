@@ -1,3 +1,4 @@
+import { selectSimulationAction } from "../../lib/simulation/coordinator"
 import {
   planDemoActions,
   type DemoAction,
@@ -45,18 +46,11 @@ function routeFor(action: Exclude<DemoAction, { action: "place_order" }>) {
 export async function executeDemoTick(run: DemoRunAccess) {
   const snapshot = await run.load()
   const actions = planDemoActions(snapshot)
-  if (!actions.length) return { status: "waiting" } as const
-
-  const index =
-    actions.length > 1
-      ? await run.chooseAction?.(actions, snapshot.scenario)
-      : undefined
-  const selectedByModel =
-    typeof index === "number" &&
-    Number.isInteger(index) &&
-    index >= 0 &&
-    index < actions.length
-  const action = actions[selectedByModel ? index : 0]
+  const decision = await selectSimulationAction(
+    actions, snapshot.humanRole, snapshot.scenario, run.chooseAction,
+  )
+  if (!decision) return { status: "waiting" } as const
+  const { action, decisionSource } = decision
 
   const request = run.actors[action.role]
   if (!request)
@@ -86,6 +80,6 @@ export async function executeDemoTick(run: DemoRunAccess) {
     status: "acted",
     action,
     response,
-    decisionSource: selectedByModel ? "model" : "rules",
+    decisionSource,
   } as const
 }

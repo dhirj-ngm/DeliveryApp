@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moderation Lab</title>
+<style>
+:root{font:16px/1.55 system-ui;color:#14251f;background:#e8eee9;color-scheme:light}body{margin:0}
+main{max-width:860px;margin:0 auto;padding:clamp(20px,5vw,64px)}h1{font-size:clamp(2.5rem,6vw,4.5rem);letter-spacing:-.06em;margin:0;line-height:1.05}h2{margin-top:0}
+.eyebrow{font-size:.75rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#386550}
+.controls{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:1.5rem 0}button,select{font:inherit;padding:.55rem .9rem;border:1px solid #527060;border-radius:7px}
+button{background:#194831;color:white;cursor:pointer}button:disabled{opacity:.45;cursor:default}select{background:white;color:#14251f}
+section{background:#fafffb;padding:1.2rem;border:1px solid #bdcebf;border-radius:12px;margin:1rem 0}li{margin:.6rem 0}li button{margin-left:.6rem}#error{color:#9e2518;min-height:1.5rem}
+</style>
+<main>
+<p class="eyebrow">Role-switching simulator / Demo 02</p><h1>Moderation Lab</h1>
+<p>Take a seat. Simulated actors take the others. Each advance moves the shared clock by one tick.</p>
+<p><strong>Demo policy:</strong> Keep community notices. Remove posts containing email addresses.</p>
+<div class="controls"><label for="seat">Your seat</label><select id="seat"><option>moderator</option><option>author</option><option>reader</option></select>
+<button id="start">Start / reset run</button><button id="advance" disabled>Advance one tick</button></div>
+<p id="error" role="alert"></p><p id="summary" aria-live="polite"></p>
+<section><h2>Posts in your seat</h2><ul id="posts"></ul></section>
+<section><h2>Your available actions</h2><ul id="actions"></ul></section>
+<section><h2>Developer event trail</h2><p>This diagnostic view is separate from what your app seat can see.</p><ol id="history"></ol></section>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+let current = null, busy = false;
+function renderList(id, entries, make, empty) {
+  $(id).replaceChildren();
+  for (const entry of entries.length ? entries : [null]) {
+    const li = document.createElement('li');
+    if(entry === null) li.textContent = empty;
+    else make(li, entry);
+    $(id).append(li);
+  }
+}
+function render() {
+  const w = current?.world;
+  const p = current?.policy ?? 'rules';
+  $('start').disabled = busy;
+  $('advance').disabled = busy || !w || !!w.result;
+  $('summary').textContent = w ? 'Seat: ' + w.seat + ' · Tick ' + w.tick + ' · ' + p +
+    (w.result ? (w.result.passed ? ' · Policy check passed' : ' · Policy check failed') : '') : 'Start a run to enter the simulation.';
+  renderList('posts', w?.posts ?? [], (li, post) => li.textContent = '#' + post.id + ' · ' + post.stage + ' · ' + post.text, 'No posts visible yet.');
+  renderList('actions', w?.actions ?? [], (li, a) => {
+    const b = document.createElement('button');
+    b.textContent = a.action + ' post #' + a.post;
+    b.disabled = busy;
+    b.onclick = () => load('/action', {action:a.action,post:a.post});
+    li.append(b);
+  }, 'No action available. Advance the clock to let other roles act.');
+  renderList('history', w?.history ?? [], (li, e) => li.textContent =
+    'Tick ' + e.tick + ': ' + e.action.role + ' → ' + e.action.action + ' #' + e.action.post + ' (' + e.source + ')', 'No recorded actions.');
+}
+async function load(path, body) {
+  if (busy) return;
+  busy = true; $('error').textContent = ''; render();
+  try {
+    const res = await fetch(path, body === undefined ? {} : {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    current = data;
+  } catch (e) { $('error').textContent = e.message; }
+  finally { busy=false; render(); }
+}
+$('start').onclick = () => load('/start', {seat:$('seat').value});
+$('advance').onclick = () => load('/advance', {});
+load('/state');
+</script></html>

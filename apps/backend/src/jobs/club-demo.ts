@@ -1,3 +1,4 @@
+import { chooseWithCodex } from "../lib/simulation/codex"
 import { chooseWithQwen } from "../modules/club-demo/qwen"
 import type { ILockingModule, MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
@@ -27,6 +28,9 @@ import { requestAsDemoActor } from "../modules/club-demo/actor-request"
 export default async function runClubDemo(container: MedusaContainer) {
   const runtime = loadDemoRuntime()
   if (!runtime) return
+  const provider = process.env.CLUB_DEMO_POLICY ?? "qwen"
+  const chooseAction = provider === "codex" ? chooseWithCodex
+    : provider === "qwen" ? chooseWithQwen : undefined
   const service = container.resolve<ClubDemoService>(CLUB_DEMO_MODULE)
   const delivery = container.resolve<ClubDeliveryService>(CLUB_DELIVERY_MODULE)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -134,7 +138,7 @@ export default async function runClubDemo(container: MedusaContainer) {
 
         const result = await executeDemoTick({
           actors,
-          chooseAction: chooseWithQwen,
+          chooseAction,
           load: async () => ({
             humanRole: run.human_role,
             scenario: run.scenario,
@@ -209,7 +213,7 @@ export default async function runClubDemo(container: MedusaContainer) {
         if (result.status === "acted") {
           if (result.decisionSource === "model") {
             logger.info(
-              `Qwen selected ${result.action.action} for ${result.action.role} in demo run ${run.id}.`,
+              `${provider} selected ${result.action.action} for ${result.action.role} in demo run ${run.id}.`,
             )
           }
           const checkout = result.response as { order?: { id?: string } } | null
